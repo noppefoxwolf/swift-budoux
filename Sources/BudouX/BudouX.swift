@@ -33,9 +33,17 @@ public struct Parser: Sendable {
         }
 
         var boundaries: [String.Index] = []
-        let characters = sentence.map(String.init)
+        let utf16 = sentence.utf16
+        let utf16Count = utf16.count
 
-        for i in 1..<characters.count {
+        // Build an array of single-code-unit strings indexed by UTF-16 position.
+        // This matches the JavaScript implementation, which uses UTF-16 code unit
+        // indices (e.g. sentence.substring(i - 3, i - 2)).
+        // Lone surrogate code units (U+D800–U+DFFF) are replaced with the Unicode
+        // replacement character (U+FFFD) so they never match any model key.
+        let characters: [String] = utf16.map { String(decoding: [$0], as: UTF16.self) }
+
+        for i in 1..<utf16Count {
             var score = baseScore
             score += Double(value("UW1", characters, i - 3..<i - 2))
             score += Double(value("UW2", characters, i - 2..<i - 1))
@@ -52,7 +60,12 @@ public struct Parser: Sendable {
             score += Double(value("TW4", characters, i..<i + 3))
 
             if score > 0 {
-                boundaries.append(sentence.index(sentence.startIndex, offsetBy: i))
+                // Convert the UTF-16 offset to a String.Index.  If the offset falls
+                // inside a surrogate pair (i.e. not at a Character boundary), skip it.
+                let utf16Idx = utf16.index(utf16.startIndex, offsetBy: i)
+                if let stringIdx = utf16Idx.samePosition(in: sentence) {
+                    boundaries.append(stringIdx)
+                }
             }
         }
 

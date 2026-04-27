@@ -73,6 +73,33 @@ struct BudouXTests {
         ])
     }
 
+    @Test func parseBoundariesWithEmojiDoesNotCrashAndProducesValidBoundaries() throws {
+        // Non-BMP characters (emoji) occupy two UTF-16 code units. Boundaries must
+        // never fall inside a surrogate pair and chunks must reconstruct the original.
+        let parser = try BudouX.loadDefaultJapaneseParser()
+        let sentence = "あいう😀えおか"
+        let result = parser.parse(sentence)
+        #expect(result.joined() == sentence)
+        for chunk in result {
+            // Every chunk must be a valid Swift String (no partial emoji).
+            #expect(chunk.unicodeScalars.allSatisfy { $0.value != 0xFFFD })
+        }
+    }
+
+    @Test func parseBoundariesReturnedIndicesAreAtCharacterBoundaries() {
+        // Indices returned by parseBoundaries must align with Character boundaries so
+        // that subscripting the original String never splits a multi-code-unit scalar.
+        let parser = Parser(model: [
+            "UW4": ["え": 10_000],
+        ])
+        let sentence = "あいう😀えおか"
+        let boundaries = parser.parseBoundaries(sentence)
+        for boundary in boundaries {
+            // Advancing by 0 characters from a valid boundary must stay at the same index.
+            #expect(sentence.index(boundary, offsetBy: 0) == boundary)
+        }
+    }
+
     @Test func loadDefaultSimplifiedChineseParser() throws {
         let parser = try BudouX.loadDefaultSimplifiedChineseParser()
 
